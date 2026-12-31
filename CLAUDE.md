@@ -93,3 +93,24 @@ GitHub Pages at `https://Kasper166.github.io/Rubiks-Cube-Solver/` (base path: `/
 **UX changes:**
 - Removed the fixed scan guide box as the primary UI; the bounding quad now tracks the cube dynamically and turns green when `assessCubeFaceConfidence` is satisfied.
 - Status label adapts: "Show the cube — try moving it closer" / "Locking on cube…" / "Cube detected — freeze or hold still" / fallback warning.
+
+### 2026-04-11 — Detection state FSM & enhanced cube face confidence
+**Refactor:**
+- `Scanner.tsx` — Replaced boolean `cubeDetected` + `fallbackMode` states with a single 3-state FSM: `DetectionState = 'SEARCHING' | 'LOCKING' | 'LOCKED'`.
+  - **SEARCHING**: No cube region detected for > 3s. Fixed amber guide box shown, "No cube detected — show a face to the camera".
+  - **LOCKING**: Cube region found but `assessCubeFaceConfidence < 0.50`. Dynamic white border quad shown, "Locking on cube…".
+  - **LOCKED**: Confidence ≥ 0.50 for ≥ 5 consecutive frames. Dynamic emerald border + glow, "✓ Cube detected — hold still". Only in this state is color classification sampled and displayed.
+  - Hysteresis prevents flicker: enter LOCKED at confidence > 0.50, drop back to LOCKING only when confidence < 0.30 for 3+ consecutive frames.
+
+**Enhanced `assessCubeFaceConfidence(ctx)`:**
+- Now computes 4 weighted signals instead of 2 for improved robustness:
+  - `borderDarkScore` (0.30) — plastic borders at 1/3 & 2/3 marks are dark (< ~45 brightness)
+  - `contrastScore` (0.25) — sticker centres are bright relative to borders (80+ gap)
+  - `colorVariance` (0.25) — dominant hues at 9 cell centres vary widely (3-6 distinct hues on real face, circular variance to handle red's 0°/360° wraparound)
+  - `saturationScore` (0.20) — average HSV saturation of cell patches is high (> ~0.4 indicates vivid stickers, < 0.1 is dull wall/paper)
+  - Final score is weighted sum; real cube faces reliably score > 0.5, blank walls < 0.3.
+
+**UX improvements:**
+- Color grid no longer updates while SEARCHING/LOCKING, eliminating confusing garbage colors in the live preview and 3D model until cube is locked.
+- Auto-capture now requires LOCKED state (implicit via gridColors sampling), reducing false captures on partial detections.
+- Debug panel shows real-time detection state (SEARCHING/LOCKING/LOCKED) with colour coding.
